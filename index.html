@@ -543,18 +543,7 @@
 <div class="sheet">
 <div class="header">
   <h1>Programa de Asignaciones de La Primavera - Bárcenas</h1>
-  <div style="margin-top: 8px;">
-    <label for="tipo-asamblea" style="font-weight: bold; color: var(--theme-main); font-size: 13px;">
-      Evento: 
-    </label>
-    <select id="tipo-asamblea" style="padding: 5px 10px; border-radius: 6px; border: 1px solid var(--theme-border); font-weight: bold; color: var(--theme-main); background: var(--theme-badge-bg);">
-      <option value="regular">Reunión Regular</option>
-      <option value="circuito">Asamblea de Circuito</option>
-      <option value="regional">Asamblea Regional</option>
-    </select>
-  </div>
 </div>
-
 
     <div class="period-badge" id="periodLabel">PERÍODO: 20 DICIEMBRE 2026 AL 20 ENERO 2027</div>
   </div>
@@ -641,9 +630,13 @@
 
   <div class="grid-controls">
     <div class="field-group">
-      <label for="assemblyWeek">Semana de Asamblea (Resalta en dorado):</label>
-      <select id="assemblyWeek" onchange="onAssemblyChange()"></select>
-    </div>
+  <label for="assemblyType">Tipo de Asamblea:</label>
+  <select id="assemblyType" onchange="onAssemblyTypeChange()">
+    <option value="ASAMBLEA DE CIRCUITO">Asamblea de Circuito</option>
+    <option value="ASAMBLEA REGIONAL">Asamblea Regional</option>
+  </select>
+</div>
+
     <div class="field-group">
       <label for="startDate">Fecha inicial (Domingo) para recalcular fechas (1 Mes):</label>
       <input type="date" id="startDate" value="2026-12-20" onchange="onStartDateChange()">
@@ -754,16 +747,18 @@
     "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"
   ];
 
-  let state = {
-    themeId: "navy",
-    brothers: [...DEFAULT_BROTHERS],
-    cleaningGroups: [...DEFAULT_CLEANING],
-    startDate: "2026-12-20",
-    assemblyWeek: -1,
-    sun: Array.from({ length: WEEKS }, () => Array(SUN_COLS).fill("")),
-    wed: Array.from({ length: WEEKS }, () => Array(WED_COLS).fill("")),
-    updatedAt: 0
-  };
+    let state = {
+        themeId: "navy",
+        brothers: [...DEFAULT_BROTHERS],
+        cleaningGroups: [...DEFAULT_CLEANING],
+        startDate: "2026-12-20",
+        assemblyWeek: -1,
+        assemblyType: "ASAMBLEA DE CIRCUITO",
+        sun: Array.from({ length: WEEKS }, () => Array(SUN_COLS).fill("")),
+        wed: Array.from({ length: WEEKS }, () => Array(WED_COLS).fill("")),
+        updatedAt: 0
+    };
+
 
   let firebaseBaseUrl = "";
   let syncTimer = null;
@@ -1017,18 +1012,19 @@
       const wedDate = formatISO(addDays(base, w * 7 + 3));
       const isAssembly = state.assemblyWeek === w;
       const rowClass = isAssembly ? "assembly-row" : (w % 2 === 1 ? "zebra" : "");
+        if (isAssembly) {
+            sunHtml += `<tr class="${rowClass}">
+                <td class="col-day">domingo</td>
+                <td class="col-date">${sunDate}</td>
+                <td colspan="${SUN_COLS}" class="assembly-banner">${state.assemblyType || "ASAMBLEA DE CIRCUITO"} – NO HAY REUNIÓN</td>
+            </tr>`;
+            wedHtml += `<tr class="${rowClass}">
+                <td class="col-day">miércoles</td>
+                <td class="col-date">${wedDate}</td>
+                <td colspan="${WED_COLS}" class="assembly-banner">${state.assemblyType || "ASAMBLEA DE CIRCUITO"} – NO HAY REUNIÓN</td>
+            </tr>`;
+        } else {
 
-      if (isAssembly) {
-        sunHtml += `<tr class="${rowClass}">
-          <td class="col-day">domingo</td>
-          <td class="col-date">${sunDate}</td>
-          <td colspan="${SUN_COLS}" class="assembly-banner">ASAMBLEA DE CIRCUITO — NO HAY REUNIÓN EN EL SALÓN</td>
-        </tr>`;
-        wedHtml += `<tr class="${rowClass}">
-          <td class="col-day">miércoles</td>
-          <td class="col-date">${wedDate}</td>
-          <td colspan="${WED_COLS}" class="assembly-banner">ASAMBLEA DE CIRCUITO — NO HAY REUNIÓN EN EL SALÓN</td>
-        </tr>`;
       } else {
         sunHtml += `<tr class="${rowClass}"><td class="col-day">domingo</td><td class="col-date">${sunDate}</td>`;
         for (let c = 0; c < SUN_COLS; c++) {
@@ -1105,11 +1101,18 @@
     saveAndPush();
   }
 
-  function onAssemblyChange() {
-    state.assemblyWeek = parseInt(document.getElementById("assemblyWeek").value, 10);
-    renderTables();
-    saveAndPush();
-  }
+      function onAssemblyChange() {
+        state.assemblyWeek = parseInt(document.getElementById("assemblyWeek").value, 10);
+        renderTables();
+        saveAndPush();
+    }
+
+    function onAssemblyTypeChange() {
+        state.assemblyType = document.getElementById("assemblyType").value;
+        renderTables();
+        saveAndPush();
+    }
+
 
   function onStartDateChange() {
     const val = document.getElementById("startDate").value;
