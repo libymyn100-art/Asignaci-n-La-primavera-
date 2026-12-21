@@ -654,6 +654,25 @@
       <label for="startDate">Fecha inicial (Domingo) para recalcular fechas (1 Mes):</label>
       <input type="date" id="startDate" value="2026-12-20" onchange="onStartDateChange()">
     </div>
+           <div class="field-group">
+          <label for="weekendDay">Día Fin de Semana:</label>
+          <select id="weekendDay" onchange="onMeetingDaysChange()">
+            <option value="0" selected>Domingo</option>
+            <option value="6">Sábado</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="midweekDay">Día Entre Semana:</label>
+          <select id="midweekDay" onchange="onMeetingDaysChange()">
+            <option value="2">Martes</option>
+            <option value="3" selected>Miércoles</option>
+            <option value="4">Jueves</option>
+            <option value="5">Viernes</option>
+          </select>
+        </div>
+
+
   </div>
 
   <div class="btn-row">
@@ -759,13 +778,23 @@
     "ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO",
     "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"
   ];
+    const DAYS_ES = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+
+    function getFirstMeetingDate(baseDate, targetDay) {
+      const d = new Date(baseDate.getTime());
+      const diff = (targetDay - d.getDay() + 7) % 7;
+      d.setDate(d.getDate() + diff);
+      return d;
+    }
 
     let state = {
         themeId: "navy",
         brothers: [...DEFAULT_BROTHERS],
         cleaningGroups: [...DEFAULT_CLEANING],
-        startDate: "2026-12-20",
-        assemblyWeek: -1,
+            startDate: "2026-12-20",
+    weekendDay: 0,
+    midweekDay: 3,
+    assemblyWeek: -1,
         assemblyType: "ASAMBLEA DE CIRCUITO",
         sun: Array.from({ length: WEEKS }, () => Array(SUN_COLS).fill("")),
         wed: Array.from({ length: WEEKS }, () => Array(WED_COLS).fill("")),
@@ -1013,6 +1042,11 @@
 
   function renderTables() {
     const base = parseDateISO(state.startDate);
+         const wDay = state.weekendDay !== undefined ? state.weekendDay : 0;
+      const mDay = state.midweekDay !== undefined ? state.midweekDay : 3;
+      const firstWeekend = getFirstMeetingDate(base, wDay);
+      const firstMidweek = getFirstMeetingDate(base, mDay);
+
     document.getElementById("periodLabel").textContent = getPeriodText();
 
     const sunBody = document.getElementById("sunBody");
@@ -1134,6 +1168,13 @@
     renderTables();
     saveAndPush();
   }
+    function onMeetingDaysChange() {
+      state.weekendDay = parseInt(document.getElementById("weekendDay").value, 10);
+      state.midweekDay = parseInt(document.getElementById("midweekDay").value, 10);
+      renderAssemblyDropdown();
+      renderTables();
+      saveAndPush();
+    }
 
   function addBrother() {
     const input = document.getElementById("newBrotherName");
