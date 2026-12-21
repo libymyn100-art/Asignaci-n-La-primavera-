@@ -1009,13 +1009,15 @@
     }
 
     const sunHeaders = ["DÍA", "FECHA", "PRESIDENTE", "LECTOR ATALAYA", "ACOMODADOR", "SONIDO", "PLATAFORMA", "MICRÓFONO 1", "MICRÓFONO 2", "LIMPIEZA"];
-    const sunWidths =;
+    const sunWidths = new Array(104, 126, 168, 168, 168, 164, 164, 164, 164, 164);
+
     drawTableSection(getWeekendBarTitle(), sunHeaders, sunWidths, DAYS_ES[wDay], firstWeekend, state.sun);
 
     y += 22;
 
     const wedHeaders = ["DÍA", "FECHA", "PRESIDENTE", "ACOMODADOR", "SONIDO", "PLATAFORMA", "MICRÓFONO 1", "MICRÓFONO 2", "LIMPIEZA"];
-    const wedWidths =;
+    const wedWidths = new Array(104, 126, 192, 192, 188, 188, 188, 188, 188);
+
     drawTableSection(getMidweekBarTitle(), wedHeaders, wedWidths, DAYS_ES[mDay], firstMidweek, state.wed);
 
     y += 26;
