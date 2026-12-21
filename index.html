@@ -1028,8 +1028,6 @@
                 <td colspan="${WED_COLS}" class="assembly-banner">${state.assemblyType || "ASAMBLEA DE CIRCUITO"} – NO HAY REUNIÓN</td>
             </tr>`;
         } else {
-
-      } else {
         sunHtml += `<tr class="${rowClass}"><td class="col-day">domingo</td><td class="col-date">${sunDate}</td>`;
         for (let c = 0; c < SUN_COLS; c++) {
           const listToUse = (c === SUN_COLS - 1) ? state.cleaningGroups : state.brothers;
