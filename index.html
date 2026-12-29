@@ -20,7 +20,7 @@
   }
 </script>
 <style>
-:root {
+  :root {
     --theme-main: #1f3b64;
     --theme-light: #2b4d7e;
     --theme-border: #b8c6d9;
@@ -46,10 +46,13 @@
   th { background: var(--theme-light); color: #ffffff; font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 7px 5px; border: 1px solid var(--theme-th-border); text-align: center; white-space: nowrap; }
   td { border: 1px solid var(--theme-border); padding: 4px; text-align: center; font-size: 12px; background: #ffffff; }
   tr.zebra td { background: var(--theme-zebra); }
-  td.col-day { font-weight: 600; color: #334155; width: 78px; }
-  td.col-date { font-weight: 700; color: var(--theme-main); width: 92px; white-space: nowrap; }
-  select.cell-select { width: 100%; padding: 5px 4px; border: 1px solid #cbd5e1; border-radius: 4px; background: #ffffff; color: #0f172a; font-size: 12px; font-weight: 500; cursor: pointer; }
-  select.cell-select:focus { outline: 2px solid var(--theme-main); border-color: var(--theme-main); }
+  td.col-day { font-weight: 600; color: #334155; width: 94px; }
+  td.col-date { font-weight: 700; color: var(--theme-main); width: 104px; white-space: nowrap; }
+  select.cell-select, input.cell-input { width: 100%; padding: 5px 4px; border: 1px solid #cbd5e1; border-radius: 4px; background: #ffffff; color: #0f172a; font-size: 12px; font-weight: 500; text-align: center; }
+  select.cell-select { cursor: pointer; }
+  input.cell-input.day-input { font-weight: 600; color: #334155; }
+  input.cell-input.date-input { font-weight: 700; color: var(--theme-main); }
+  select.cell-select:focus, input.cell-input:focus { outline: 2px solid var(--theme-main); border-color: var(--theme-main); }
   tr.assembly-row td { background: var(--gold-bg) !important; color: var(--gold-text) !important; border-color: var(--gold-border) !important; font-weight: 700; }
   td.assembly-banner { text-align: center; letter-spacing: 0.4px; font-size: 12px; padding: 8px; }
   .note-footer { margin-top: 10px; font-size: 11.5px; font-style: italic; color: #475569; }
@@ -110,6 +113,9 @@
 </style>
 </head>
 <body>
+
+<datalist id="brothersDatalist"></datalist>
+<datalist id="cleaningDatalist"></datalist>
 
 <div class="sheet">
   <div class="header">
@@ -210,7 +216,7 @@
       </select>
     </div>
     <div class="field-group">
-      <label for="startDate">Fecha inicial para recalcular fechas (5 Semanas):</label>
+      <label for="startDate">Fecha inicial para recalcular fechas:</label>
       <input type="date" id="startDate" value="2026-12-20" onchange="onStartDateChange()">
     </div>
     <div class="field-group">
@@ -227,6 +233,20 @@
         <option value="3" selected>Miércoles</option>
         <option value="4">Jueves</option>
         <option value="5">Viernes</option>
+      </select>
+    </div>
+    <div class="field-group">
+      <label for="weekendWeeks">Reunión de Fin de Semana:</label>
+      <select id="weekendWeeks" onchange="onWeekCountChange()">
+        <option value="4">4 semanas</option>
+        <option value="5" selected>5 semanas</option>
+      </select>
+    </div>
+    <div class="field-group">
+      <label for="midweekWeeks">Reunión de Entre Semana:</label>
+      <select id="midweekWeeks" onchange="onWeekCountChange()">
+        <option value="4">4 semanas</option>
+        <option value="5" selected>5 semanas</option>
       </select>
     </div>
   </div>
@@ -285,7 +305,8 @@
   const DEFAULT_FIREBASE_URL = "https://firebaseio.com";
   const STORAGE_KEY = "congregacion_programa_v3";
   const URL_KEY = "congregacion_firebase_url_v3";
-  const WEEKS = 5;
+  const MAX_WEEKS = 5;
+  const LAST_WEEK_IDX = MAX_WEEKS - 1;
   const SUN_COLS = 8;
   const WED_COLS = 7;
 
@@ -316,7 +337,7 @@
     "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"
   ];
 
-  const DAYS_ES = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+  const DAYS_ES = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
   const DAYS_SHORT_ES = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
   let state = {
@@ -326,10 +347,14 @@
     startDate: "2026-12-20",
     weekendDay: 0,
     midweekDay: 3,
+    weekendWeeks: 5,
+    midweekWeeks: 5,
+    lastSunMeta: { day: null, date: null },
+    lastWedMeta: { day: null, date: null },
     assemblyWeek: -1,
     assemblyType: "ASAMBLEA DE CIRCUITO",
-    sun: Array.from({ length: WEEKS }, () => Array(SUN_COLS).fill("")),
-    wed: Array.from({ length: WEEKS }, () => Array(WED_COLS).fill("")),
+    sun: Array.from({ length: MAX_WEEKS }, () => Array(SUN_COLS).fill("")),
+    wed: Array.from({ length: MAX_WEEKS }, () => Array(WED_COLS).fill("")),
     updatedAt: 0
   };
 
@@ -369,6 +394,14 @@
     });
   }
 
+  function normalizeMeta(meta) {
+    if (!meta || typeof meta !== "object") return { day: null, date: null };
+    return {
+      day: typeof meta.day === "string" ? meta.day : null,
+      date: typeof meta.date === "string" ? meta.date : null
+    };
+  }
+
   function applyParsedState(parsed) {
     if (parsed.themeId) state.themeId = parsed.themeId;
     if (Array.isArray(parsed.brothers) && parsed.brothers.length > 0) state.brothers = parsed.brothers;
@@ -376,10 +409,15 @@
     if (parsed.startDate) state.startDate = parsed.startDate;
     if (typeof parsed.weekendDay === "number") state.weekendDay = parsed.weekendDay;
     if (typeof parsed.midweekDay === "number") state.midweekDay = parsed.midweekDay;
-    if (typeof parsed.assemblyWeek === "number") state.assemblyWeek = parsed.assemblyWeek < WEEKS ? parsed.assemblyWeek : -1;
+    if (parsed.weekendWeeks === 4 || parsed.weekendWeeks === 5) state.weekendWeeks = parsed.weekendWeeks;
+    if (parsed.midweekWeeks === 4 || parsed.midweekWeeks === 5) state.midweekWeeks = parsed.midweekWeeks;
+    if (parsed.lastSunMeta) state.lastSunMeta = normalizeMeta(parsed.lastSunMeta);
+    if (parsed.lastWedMeta) state.lastWedMeta = normalizeMeta(parsed.lastWedMeta);
+    const maxVisible = Math.max(state.weekendWeeks, state.midweekWeeks);
+    if (typeof parsed.assemblyWeek === "number") state.assemblyWeek = parsed.assemblyWeek < maxVisible ? parsed.assemblyWeek : -1;
     if (parsed.assemblyType) state.assemblyType = parsed.assemblyType;
-    if (Array.isArray(parsed.sun)) state.sun = normalizeMatrix(parsed.sun, WEEKS, SUN_COLS);
-    if (Array.isArray(parsed.wed)) state.wed = normalizeMatrix(parsed.wed, WEEKS, WED_COLS);
+    if (Array.isArray(parsed.sun)) state.sun = normalizeMatrix(parsed.sun, MAX_WEEKS, SUN_COLS);
+    if (Array.isArray(parsed.wed)) state.wed = normalizeMatrix(parsed.wed, MAX_WEEKS, WED_COLS);
     if (typeof parsed.updatedAt === "number") state.updatedAt = parsed.updatedAt;
   }
 
@@ -486,7 +524,6 @@
     if (!firebaseBaseUrl) return;
     syncTimer = setInterval(() => pullFromCloud(false), 4000);
   }
-
   function parseDateISO(iso) {
     const parts = iso.split("-").map(Number);
     return new Date(parts[0], parts[1] - 1, parts[2]);
@@ -525,10 +562,26 @@
     return `${dateObj.getDate()} ${MONTHS_ES[dateObj.getMonth()]} ${dateObj.getFullYear()}`;
   }
 
+  function getRowDayText(dayType, weekIdx, defaultDayName) {
+    if (weekIdx === LAST_WEEK_IDX) {
+      const meta = dayType === "sun" ? state.lastSunMeta : state.lastWedMeta;
+      if (meta && meta.day !== null) return meta.day;
+    }
+    return defaultDayName;
+  }
+
+  function getRowDateText(dayType, weekIdx, defaultDateStr) {
+    if (weekIdx === LAST_WEEK_IDX) {
+      const meta = dayType === "sun" ? state.lastSunMeta : state.lastWedMeta;
+      if (meta && meta.date !== null) return meta.date;
+    }
+    return defaultDateStr;
+  }
+
   function getPeriodText() {
     const { firstWeekend, firstMidweek } = getMeetingScheduleDates();
-    const lastWeekend = addDays(firstWeekend, (WEEKS - 1) * 7);
-    const lastMidweek = addDays(firstMidweek, (WEEKS - 1) * 7);
+    const lastWeekend = addDays(firstWeekend, (state.weekendWeeks - 1) * 7);
+    const lastMidweek = addDays(firstMidweek, (state.midweekWeeks - 1) * 7);
     const start = firstWeekend < firstMidweek ? firstWeekend : firstMidweek;
     const end = lastWeekend > lastMidweek ? lastWeekend : lastMidweek;
     return `PERÍODO: ${formatLongES(start)} AL ${formatLongES(end)}`;
@@ -544,6 +597,7 @@
     const mDay = typeof state.midweekDay === "number" ? state.midweekDay : 3;
     return `REUNIÓN DE ENTRE SEMANA — ${DAYS_ES[mDay].toUpperCase()}`;
   }
+
   function buildOptionsHtml(selectedVal, sourceList) {
     let html = `<option value="">-- Seleccionar --</option>`;
     const list = [...sourceList];
@@ -561,6 +615,17 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function renderDatalists() {
+    const bList = document.getElementById("brothersDatalist");
+    if (bList) {
+      bList.innerHTML = state.brothers.map(b => `<option value="${escapeHtml(b)}"></option>`).join("");
+    }
+    const cList = document.getElementById("cleaningDatalist");
+    if (cList) {
+      cList.innerHTML = state.cleaningGroups.map(g => `<option value="${escapeHtml(g)}"></option>`).join("");
+    }
   }
 
   function renderPalette() {
@@ -583,6 +648,46 @@
     saveAndPush();
   }
 
+  function buildSectionRows(dayType, weekCount, cols, dayName, firstDateObj) {
+    let html = "";
+    const assemblyTitle = state.assemblyType || "ASAMBLEA DE CIRCUITO";
+
+    for (let w = 0; w < weekCount; w++) {
+      const defaultDate = formatISO(addDays(firstDateObj, w * 7));
+      const dayVal = getRowDayText(dayType, w, dayName);
+      const dateVal = getRowDateText(dayType, w, defaultDate);
+      const isAssembly = state.assemblyWeek === w;
+      const isEditableLast = w === LAST_WEEK_IDX;
+      const rowClass = isAssembly ? "assembly-row" : (w % 2 === 1 ? "zebra" : "");
+
+      html += `<tr class="${rowClass}">`;
+      if (isEditableLast && !isAssembly) {
+        html += `<td class="col-day"><input type="text" class="cell-input day-input" value="${escapeHtml(dayVal)}" oninput="onLastMetaInput('${dayType}', 'day', this.value)"></td>`;
+        html += `<td class="col-date"><input type="text" class="cell-input date-input" value="${escapeHtml(dateVal)}" oninput="onLastMetaInput('${dayType}', 'date', this.value)"></td>`;
+      } else {
+        html += `<td class="col-day">${escapeHtml(dayVal)}</td>`;
+        html += `<td class="col-date">${escapeHtml(dateVal)}</td>`;
+      }
+
+      if (isAssembly) {
+        html += `<td colspan="${cols}" class="assembly-banner">${assemblyTitle} — NO HAY REUNIÓN EN EL SALÓN</td>`;
+      } else if (isEditableLast) {
+        for (let c = 0; c < cols; c++) {
+          const listId = c === cols - 1 ? "cleaningDatalist" : "brothersDatalist";
+          const cellVal = state[dayType][w][c] || "";
+          html += `<td><input type="text" class="cell-input" list="${listId}" value="${escapeHtml(cellVal)}" oninput="onCellChange('${dayType}', ${w}, ${c}, this.value)"></td>`;
+        }
+      } else {
+        for (let c = 0; c < cols; c++) {
+          const listToUse = c === cols - 1 ? state.cleaningGroups : state.brothers;
+          html += `<td><select class="cell-select" onchange="onCellChange('${dayType}', ${w}, ${c}, this.value)">${buildOptionsHtml(state[dayType][w][c], listToUse)}</select></td>`;
+        }
+      }
+      html += `</tr>`;
+    }
+    return html;
+  }
+
   function renderTables() {
     const { wDay, mDay, firstWeekend, firstMidweek } = getMeetingScheduleDates();
     const wDayName = DAYS_ES[wDay];
@@ -592,55 +697,16 @@
     document.getElementById("weekendSectionBar").textContent = getWeekendBarTitle();
     document.getElementById("midweekSectionBar").textContent = getMidweekBarTitle();
 
-    const sunBody = document.getElementById("sunBody");
-    const wedBody = document.getElementById("wedBody");
-    let sunHtml = "";
-    let wedHtml = "";
-
-    for (let w = 0; w < WEEKS; w++) {
-      const sunDate = formatISO(addDays(firstWeekend, w * 7));
-      const wedDate = formatISO(addDays(firstMidweek, w * 7));
-      const isAssembly = state.assemblyWeek === w;
-      const rowClass = isAssembly ? "assembly-row" : (w % 2 === 1 ? "zebra" : "");
-      const assemblyTitle = state.assemblyType || "ASAMBLEA DE CIRCUITO";
-
-      if (isAssembly) {
-        sunHtml += `<tr class="${rowClass}">
-          <td class="col-day">${wDayName}</td>
-          <td class="col-date">${sunDate}</td>
-          <td colspan="${SUN_COLS}" class="assembly-banner">${assemblyTitle} — NO HAY REUNIÓN EN EL SALÓN</td>
-        </tr>`;
-        wedHtml += `<tr class="${rowClass}">
-          <td class="col-day">${mDayName}</td>
-          <td class="col-date">${wedDate}</td>
-          <td colspan="${WED_COLS}" class="assembly-banner">${assemblyTitle} — NO HAY REUNIÓN EN EL SALÓN</td>
-        </tr>`;
-      } else {
-        sunHtml += `<tr class="${rowClass}"><td class="col-day">${wDayName}</td><td class="col-date">${sunDate}</td>`;
-        for (let c = 0; c < SUN_COLS; c++) {
-          const listToUse = (c === SUN_COLS - 1) ? state.cleaningGroups : state.brothers;
-          sunHtml += `<td><select class="cell-select" onchange="onCellChange('sun', ${w}, ${c}, this.value)">${buildOptionsHtml(state.sun[w][c], listToUse)}</select></td>`;
-        }
-        sunHtml += `</tr>`;
-
-        wedHtml += `<tr class="${rowClass}"><td class="col-day">${mDayName}</td><td class="col-date">${wedDate}</td>`;
-        for (let c = 0; c < WED_COLS; c++) {
-          const listToUse = (c === WED_COLS - 1) ? state.cleaningGroups : state.brothers;
-          wedHtml += `<td><select class="cell-select" onchange="onCellChange('wed', ${w}, ${c}, this.value)">${buildOptionsHtml(state.wed[w][c], listToUse)}</select></td>`;
-        }
-        wedHtml += `</tr>`;
-      }
-    }
-
-    sunBody.innerHTML = sunHtml;
-    wedBody.innerHTML = wedHtml;
+    document.getElementById("sunBody").innerHTML = buildSectionRows("sun", state.weekendWeeks, SUN_COLS, wDayName, firstWeekend);
+    document.getElementById("wedBody").innerHTML = buildSectionRows("wed", state.midweekWeeks, WED_COLS, mDayName, firstMidweek);
   }
-
   function renderAssemblyDropdown() {
     const { wDay, mDay, firstWeekend, firstMidweek } = getMeetingScheduleDates();
+    const maxVisible = Math.max(state.weekendWeeks, state.midweekWeeks);
+    if (state.assemblyWeek >= maxVisible) state.assemblyWeek = -1;
     const sel = document.getElementById("assemblyWeek");
     let html = `<option value="-1"${state.assemblyWeek === -1 ? " selected" : ""}>Ninguna (Todas las semanas activas)</option>`;
-    for (let w = 0; w < WEEKS; w++) {
+    for (let w = 0; w < maxVisible; w++) {
       const sunDate = formatISO(addDays(firstWeekend, w * 7));
       const wedDate = formatISO(addDays(firstMidweek, w * 7));
       const selected = state.assemblyWeek === w ? " selected" : "";
@@ -648,6 +714,7 @@
     }
     sel.innerHTML = html;
   }
+
   function renderRoster() {
     const container = document.getElementById("rosterList");
     container.innerHTML = state.brothers.map((name, idx) => `
@@ -679,7 +746,10 @@
     document.getElementById("startDate").value = state.startDate;
     document.getElementById("weekendDay").value = String(typeof state.weekendDay === "number" ? state.weekendDay : 0);
     document.getElementById("midweekDay").value = String(typeof state.midweekDay === "number" ? state.midweekDay : 3);
+    document.getElementById("weekendWeeks").value = String(state.weekendWeeks);
+    document.getElementById("midweekWeeks").value = String(state.midweekWeeks);
     document.getElementById("assemblyType").value = state.assemblyType || "ASAMBLEA DE CIRCUITO";
+    renderDatalists();
     renderPalette();
     renderAssemblyDropdown();
     renderTables();
@@ -690,6 +760,23 @@
 
   function onCellChange(dayType, weekIdx, colIdx, value) {
     state[dayType][weekIdx][colIdx] = value;
+    saveAndPush();
+  }
+
+  function onLastMetaInput(dayType, field, value) {
+    if (dayType === "sun") {
+      state.lastSunMeta[field] = value;
+    } else {
+      state.lastWedMeta[field] = value;
+    }
+    saveAndPush();
+  }
+
+  function onWeekCountChange() {
+    state.weekendWeeks = parseInt(document.getElementById("weekendWeeks").value, 10) === 4 ? 4 : 5;
+    state.midweekWeeks = parseInt(document.getElementById("midweekWeeks").value, 10) === 4 ? 4 : 5;
+    renderAssemblyDropdown();
+    renderTables();
     saveAndPush();
   }
 
@@ -709,6 +796,8 @@
     const val = document.getElementById("startDate").value;
     if (!val) return;
     state.startDate = val;
+    state.lastSunMeta.date = null;
+    state.lastWedMeta.date = null;
     renderAssemblyDropdown();
     renderTables();
     saveAndPush();
@@ -717,6 +806,8 @@
   function onMeetingDaysChange() {
     state.weekendDay = parseInt(document.getElementById("weekendDay").value, 10);
     state.midweekDay = parseInt(document.getElementById("midweekDay").value, 10);
+    state.lastSunMeta = { day: null, date: null };
+    state.lastWedMeta = { day: null, date: null };
     renderAssemblyDropdown();
     renderTables();
     saveAndPush();
@@ -732,6 +823,7 @@
     }
     state.brothers.push(name);
     input.value = "";
+    renderDatalists();
     renderRoster();
     renderTables();
     saveAndPush();
@@ -745,7 +837,7 @@
     if (!clean || clean === current) return;
 
     state.brothers[idx] = clean;
-    for (let w = 0; w < WEEKS; w++) {
+    for (let w = 0; w < MAX_WEEKS; w++) {
       for (let c = 0; c < SUN_COLS - 1; c++) {
         if (state.sun[w][c] === current) state.sun[w][c] = clean;
       }
@@ -753,6 +845,7 @@
         if (state.wed[w][c] === current) state.wed[w][c] = clean;
       }
     }
+    renderDatalists();
     renderRoster();
     renderTables();
     saveAndPush();
@@ -762,7 +855,7 @@
     const target = state.brothers[idx];
     if (!confirm(`¿Quitar a "${target}" de la lista desplegable?`)) return;
     state.brothers.splice(idx, 1);
-    for (let w = 0; w < WEEKS; w++) {
+    for (let w = 0; w < MAX_WEEKS; w++) {
       for (let c = 0; c < SUN_COLS - 1; c++) {
         if (state.sun[w][c] === target) state.sun[w][c] = "";
       }
@@ -770,11 +863,11 @@
         if (state.wed[w][c] === target) state.wed[w][c] = "";
       }
     }
+    renderDatalists();
     renderRoster();
     renderTables();
     saveAndPush();
   }
-
   function addCleaningGroup() {
     const input = document.getElementById("newCleaningGroup");
     const val = input.value.trim();
@@ -785,6 +878,7 @@
     }
     state.cleaningGroups.push(val);
     input.value = "";
+    renderDatalists();
     renderCleaningRoster();
     renderTables();
     saveAndPush();
@@ -798,10 +892,11 @@
     if (!clean || clean === current) return;
 
     state.cleaningGroups[idx] = clean;
-    for (let w = 0; w < WEEKS; w++) {
+    for (let w = 0; w < MAX_WEEKS; w++) {
       if (state.sun[w][SUN_COLS - 1] === current) state.sun[w][SUN_COLS - 1] = clean;
       if (state.wed[w][WED_COLS - 1] === current) state.wed[w][WED_COLS - 1] = clean;
     }
+    renderDatalists();
     renderCleaningRoster();
     renderTables();
     saveAndPush();
@@ -811,10 +906,11 @@
     const target = state.cleaningGroups[idx];
     if (!confirm(`¿Quitar "${target}" de la lista de limpieza?`)) return;
     state.cleaningGroups.splice(idx, 1);
-    for (let w = 0; w < WEEKS; w++) {
+    for (let w = 0; w < MAX_WEEKS; w++) {
       if (state.sun[w][SUN_COLS - 1] === target) state.sun[w][SUN_COLS - 1] = "";
       if (state.wed[w][WED_COLS - 1] === target) state.wed[w][WED_COLS - 1] = "";
     }
+    renderDatalists();
     renderCleaningRoster();
     renderTables();
     saveAndPush();
@@ -857,19 +953,22 @@
     const usageCleaning = {};
     state.cleaningGroups.forEach(g => usageCleaning[g] = 0);
 
-    for (let w = 0; w < WEEKS; w++) {
+    for (let w = 0; w < MAX_WEEKS; w++) {
       if (w === state.assemblyWeek) {
         state.sun[w] = Array(SUN_COLS).fill("");
         state.wed[w] = Array(WED_COLS).fill("");
         continue;
       }
-      const sunService = pickDayWithoutRepeats(state.brothers, SUN_COLS - 1, usageBrothers);
-      const sunClean = pickDayWithoutRepeats(state.cleaningGroups, 1, usageCleaning);
-      state.sun[w] = [...sunService, sunClean[0]];
-
-      const wedService = pickDayWithoutRepeats(state.brothers, WED_COLS - 1, usageBrothers);
-      const wedClean = pickDayWithoutRepeats(state.cleaningGroups, 1, usageCleaning);
-      state.wed[w] = [...wedService, wedClean[0]];
+      if (w < state.weekendWeeks) {
+        const sunService = pickDayWithoutRepeats(state.brothers, SUN_COLS - 1, usageBrothers);
+        const sunClean = pickDayWithoutRepeats(state.cleaningGroups, 1, usageCleaning);
+        state.sun[w] = [...sunService, sunClean[0]];
+      }
+      if (w < state.midweekWeeks) {
+        const wedService = pickDayWithoutRepeats(state.brothers, WED_COLS - 1, usageBrothers);
+        const wedClean = pickDayWithoutRepeats(state.cleaningGroups, 1, usageCleaning);
+        state.wed[w] = [...wedService, wedClean[0]];
+      }
     }
     renderTables();
     saveAndPush();
@@ -877,16 +976,30 @@
 
   function clearAll() {
     if (!confirm("¿Limpiar todas las casillas asignadas?")) return;
-    state.sun = Array.from({ length: WEEKS }, () => Array(SUN_COLS).fill(""));
-    state.wed = Array.from({ length: WEEKS }, () => Array(WED_COLS).fill(""));
+    state.sun = Array.from({ length: MAX_WEEKS }, () => Array(SUN_COLS).fill(""));
+    state.wed = Array.from({ length: MAX_WEEKS }, () => Array(WED_COLS).fill(""));
+    state.lastSunMeta = { day: null, date: null };
+    state.lastWedMeta = { day: null, date: null };
     renderTables();
     saveAndPush();
   }
+  function drawFittedText(ctx, text, cx, cy, maxW, initialSize, weight) {
+    let fontSize = initialSize;
+    ctx.font = `${weight} ${fontSize}px Arial, sans-serif`;
+    while (ctx.measureText(text).width > maxW && fontSize > 10.5) {
+      fontSize -= 0.5;
+      ctx.font = `${weight} ${fontSize}px Arial, sans-serif`;
+    }
+    ctx.fillText(text, cx, cy);
+  }
+
   function renderScheduleToCanvas() {
     const theme = getActiveTheme();
     const { wDay, mDay, firstWeekend, firstMidweek } = getMeetingScheduleDates();
+    const rowH = 44;
+    const removedRows = (MAX_WEEKS - state.weekendWeeks) + (MAX_WEEKS - state.midweekWeeks);
     const W = 1650;
-    const H = 920;
+    const H = 920 - removedRows * rowH;
     const canvas = document.createElement("canvas");
     canvas.width = W;
     canvas.height = H;
@@ -919,7 +1032,7 @@
     ctx.fillRect(marginX, y, tableW, 4);
     y += 18;
 
-    function drawTableSection(title, headers, widths, dayLabel, firstDateObj, dataMatrix) {
+    function drawTableSection(dayType, title, headers, widths, dayLabel, firstDateObj, dataMatrix, weekCount) {
       ctx.fillStyle = theme.main;
       ctx.fillRect(marginX, y, tableW, 34);
       ctx.fillStyle = "#ffffff";
@@ -945,10 +1058,11 @@
       }
       y += thH;
 
-      const rowH = 44;
       const assemblyTitle = state.assemblyType || "ASAMBLEA DE CIRCUITO";
-      for (let w = 0; w < WEEKS; w++) {
-        const dateStr = formatISO(addDays(firstDateObj, w * 7));
+      for (let w = 0; w < weekCount; w++) {
+        const defaultDate = formatISO(addDays(firstDateObj, w * 7));
+        const dayText = getRowDayText(dayType, w, dayLabel);
+        const dateStr = getRowDateText(dayType, w, defaultDate);
         const isAssembly = state.assemblyWeek === w;
         const bg = isAssembly ? "#fff2cc" : (w % 2 === 1 ? theme.zebra : "#ffffff");
         const borderC = isAssembly ? "#d6b656" : theme.border;
@@ -959,8 +1073,7 @@
         ctx.strokeStyle = borderC;
         ctx.strokeRect(cx, y, widths[0], rowH);
         ctx.fillStyle = isAssembly ? "#7f6000" : "#334155";
-        ctx.font = "bold 15px Arial, sans-serif";
-        ctx.fillText(dayLabel, cx + widths[0] / 2, y + 27);
+        if (dayText) drawFittedText(ctx, dayText, cx + widths[0] / 2, y + 27, widths[0] - 10, 15, "bold");
         cx += widths[0];
 
         ctx.fillStyle = bg;
@@ -968,8 +1081,7 @@
         ctx.strokeStyle = borderC;
         ctx.strokeRect(cx, y, widths[1], rowH);
         ctx.fillStyle = isAssembly ? "#7f6000" : theme.main;
-        ctx.font = "bold 15px Arial, sans-serif";
-        ctx.fillText(dateStr, cx + widths[1] / 2, y + 27);
+        if (dateStr) drawFittedText(ctx, dateStr, cx + widths[1] / 2, y + 27, widths[1] - 10, 15, "bold");
         cx += widths[1];
 
         const restW = tableW - widths[0] - widths[1];
@@ -993,13 +1105,7 @@
             const val = rowVals[c] || "";
             if (val) {
               ctx.fillStyle = "#0f172a";
-              let fontSize = 15;
-              ctx.font = `600 ${fontSize}px Arial, sans-serif`;
-              while (ctx.measureText(val).width > cw - 12 && fontSize > 11) {
-                fontSize -= 0.5;
-                ctx.font = `600 ${fontSize}px Arial, sans-serif`;
-              }
-              ctx.fillText(val, cx + cw / 2, y + 27);
+              drawFittedText(ctx, val, cx + cw / 2, y + 27, cw - 12, 15, "600");
             }
             cx += cw;
           }
@@ -1011,14 +1117,14 @@
     const sunHeaders = ["DÍA", "FECHA", "PRESIDENTE", "LECTOR ATALAYA", "ACOMODADOR", "SONIDO", "PLATAFORMA", "MICRÓFONO 1", "MICRÓFONO 2", "LIMPIEZA"];
     const sunWidths = new Array(104, 126, 168, 168, 168, 164, 164, 164, 164, 164);
 
-    drawTableSection(getWeekendBarTitle(), sunHeaders, sunWidths, DAYS_ES[wDay], firstWeekend, state.sun);
+    drawTableSection("sun", getWeekendBarTitle(), sunHeaders, sunWidths, DAYS_ES[wDay], firstWeekend, state.sun, state.weekendWeeks);
 
     y += 22;
 
     const wedHeaders = ["DÍA", "FECHA", "PRESIDENTE", "ACOMODADOR", "SONIDO", "PLATAFORMA", "MICRÓFONO 1", "MICRÓFONO 2", "LIMPIEZA"];
     const wedWidths = new Array(104, 126, 192, 192, 188, 188, 188, 188, 188);
 
-    drawTableSection(getMidweekBarTitle(), wedHeaders, wedWidths, DAYS_ES[mDay], firstMidweek, state.wed);
+    drawTableSection("wed", getMidweekBarTitle(), wedHeaders, wedWidths, DAYS_ES[mDay], firstMidweek, state.wed, state.midweekWeeks);
 
     y += 26;
     ctx.fillStyle = "#475569";
